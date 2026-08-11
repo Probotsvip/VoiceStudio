@@ -13,6 +13,8 @@ import { Mic, Copy, Trash2, Search, Clock, Languages, FileText, Download } from 
 import { Button } from '../ui';
 import { toast } from 'react-hot-toast';
 import { toMillis } from '../utils/relativeTime';
+import { replaceShortcutHint } from '../utils/dictationShortcut';
+import { useEffectiveDictationShortcut } from '../hooks/useEffectiveDictationShortcut';
 import {
   loadTranscriptions,
   TRANSCRIPTIONS_KEY,
@@ -46,6 +48,10 @@ export default function TranscriptionsPage() {
   const [transcriptions, setTranscriptions] = useState(loadTranscriptions);
   const [search, setSearch] = useState('');
   const [selectedId, setSelectedId] = useState(null);
+  const { info: shortcut } = useEffectiveDictationShortcut();
+  const emptyDescription = useMemo(() => {
+    return replaceShortcutHint(t('transcriptions.empty_desc'), shortcut.display);
+  }, [shortcut.display, t]);
 
   // Listen for new transcriptions added from CaptureButton
   useEffect(() => {
@@ -192,7 +198,7 @@ export default function TranscriptionsPage() {
                 {search ? t('transcriptions.empty_search_title') : t('transcriptions.empty_title')}
               </p>
               <p className="txn-empty__desc m-0 max-w-[280px] text-[var(--text-xs)] leading-[1.6] text-fg-muted">
-                {search ? t('transcriptions.empty_search_desc') : t('transcriptions.empty_desc')}
+                {search ? t('transcriptions.empty_search_desc') : emptyDescription}
               </p>
             </div>
           ) : (
