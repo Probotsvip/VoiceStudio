@@ -25,6 +25,18 @@ the frozen-backend fallback mirror it for their toolchains.
 
 ### Changed
 
+- The Dub editor keeps project metadata, pipeline position, and Save/Reset in one compact command bar; generation, verification, and export now share a themed status strip below the workspace.
+- Dubbing now keeps preview, batch-language, and export track lists in compact selectors instead of repeating every language across the workspace.
+- Gallery voice categories now live in one compact menu, with detailed voice filters tucked into an expandable toolbar.
+- Multi-language dubbing now prepares persistent per-language segment variants up front, shows translation readiness per flag, resumes incomplete batches, and reuses ready translations during generation.
+- The Voice workspace now keeps active and saved voices in a left rail, with generated takes using the full-height right rail.
+- Voice profiles now use a quieter inspector: reference details and consent copy expand only when needed, while auditioning stays in focus.
+- The Voice Script editor now opens taller on desktop while staying compact on narrow windows.
+- Stories now opens as a full-height production workspace with a persistent project-and-cast rail, focused manuscript canvas, compact output controls, and a comprehensive working sample loaded by default.
+- The bundled VoiceStudio Demo Voice is now an original warm cinematic alto rendered by OmniVoice itself.
+- Audiobook now uses a wider, connected inspector with one-row essentials, focused tool panels, and live configuration counts.
+- Settings now keeps its category sidebar reachable in short windows, folds General into Appearance, uses compact, clearer controls throughout, adds a one-line family switcher and model-sized typography to Engines, compresses model storage and mirror controls, and gives Models compact one-line inventory rows plus space-efficient scrollable lists.
+- The capture shortcut now works system-wide through the desktop portal on Wayland, works on focused browser and Docker pages, and shows the correct platform keys.
 - VoiceStudio now uses one waveform-and-spark mark across the title bar, About screen, README, browser favicon, and every desktop/platform icon. (#1487)
 - PocketTTS now asks you to review its code license, model license and gated-access conditions before first use, and explains how to unlock the model instead of showing a raw download failure — thanks @paoloantinori! (#1442)
 - The repository moved to github.com/debpalash/VoiceStudio. Every link in the app, docs and scripts now points there; GitHub redirects the old URLs, and the Docker image paths, the app bundle identifier and your data folder are all deliberately unchanged. (#1394)

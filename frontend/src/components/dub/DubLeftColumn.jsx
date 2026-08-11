@@ -17,6 +17,7 @@ import { Button, Segmented, Progress } from '../../ui';
 import { useAppStore } from '../../store';
 import WaveformTimeline from '../WaveformTimeline';
 import MultiLangPicker from '../MultiLangPicker';
+import PreviewTrackPicker from './PreviewTrackPicker';
 import { API } from '../../api/client';
 import { dubListTracks } from '../../api/dub';
 import { LANG_CODES } from '../../utils/languages';
@@ -104,6 +105,7 @@ export default function DubLeftColumn({
   setMultiLangMode,
   multiLangs,
   setMultiLangs,
+  multiLangProgress,
   editSegments,
 }) {
   // Two-stage LLM translation quality — only meaningful (and only rendered)
@@ -233,60 +235,36 @@ export default function DubLeftColumn({
     }
   }
 
+  const translateActionLabel =
+    multiLangMode && multiLangs.length
+      ? `${t('dub.translate_all')} · ${t('dub.languages_selected', { count: multiLangs.length })}`
+      : hasAnyTranslation
+        ? t('dub.retranslate')
+        : t('dub.translate_all');
+
+  const selectPreviewTrack = (code) => {
+    setPreviewMode(code);
+    if (code === 'original') return;
+    const label =
+      LANG_CODES.find((language) => language.code === code)?.label || code.toUpperCase();
+    const state = useAppStore.getState();
+    state.setDubLang(label);
+    state.switchDubLangCode(code);
+    hydrateMissingTranslations(code);
+  };
+
   return (
     <div className="studio-panel dub-panel-col">
       {hasDubbedTrack && (
-        <div
-          className="dub-lang-switch"
-          role="radiogroup"
-          aria-label={t('dub.preview_language', { defaultValue: 'Preview language' })}
-        >
-          <button
-            type="button"
-            role="radio"
-            aria-checked={previewMode === 'original'}
-            className={`dub-lang-pill ${previewMode === 'original' ? 'is-active' : ''}`}
-            onClick={() => setPreviewMode('original')}
-          >
-            {t('dub.original_audio')}
-          </button>
-          {dubTracks.map((code) => {
-            const label = LANG_CODES.find((lc) => lc.code === code)?.label || code.toUpperCase();
-            return (
-              <button
-                key={code}
-                type="button"
-                role="radio"
-                aria-checked={previewMode === code}
-                className={`dub-lang-pill ${previewMode === code ? 'is-active' : ''}`}
-                onClick={() => {
-                  setPreviewMode(code);
-                  // The transcript/segment list follows the previewed track:
-                  // swap segment texts to this language's saved translations
-                  // (the P1.2 per-language store — non-destructive, exactly
-                  // what the language dropdown and multi-language generate
-                  // already do). Without this, previewing German played
-                  // German audio over, say, Bengali segment text.
-                  const st = useAppStore.getState();
-                  st.setDubLang(label);
-                  st.switchDubLangCode(code);
-                  // Review finding (#1148): the in-browser translations map
-                  // can be PARTIAL (tracks generated before per-language
-                  // persistence, partial regens) — the non-destructive switch
-                  // then leaves those rows in the previous language, a
-                  // mixed-language transcript under a single-language track.
-                  // Hydrate the gaps from the backend's authoritative
-                  // segments_i18n store. Failure-silent: no data → the rows
-                  // keep what they had, exactly the pre-hydration behavior.
-                  hydrateMissingTranslations(code);
-                }}
-                title={trackTooltip(code)}
-              >
-                {label}
-              </button>
-            );
-          })}
-        </div>
+        <PreviewTrackPicker
+          value={previewMode}
+          tracks={dubTracks}
+          onChange={selectPreviewTrack}
+          label={t('dub.preview_language', { defaultValue: 'Preview language' })}
+          originalLabel={t('dub.original_audio')}
+          searchLabel={t('dub.search_languages')}
+          getTooltip={trackTooltip}
+        />
       )}
       <WaveformTimeline
         key={videoSrc}
@@ -447,11 +425,7 @@ export default function DubLeftColumn({
             loading={isTranslating}
             leading={!isTranslating && <Languages size={10} />}
           >
-            {isTranslating
-              ? t('dub.translating')
-              : hasAnyTranslation
-                ? t('dub.retranslate')
-                : t('dub.translate_all')}
+            {isTranslating ? t('dub.translating') : translateActionLabel}
           </Button>
           <Button
             variant="subtle"
@@ -757,7 +731,16 @@ export default function DubLeftColumn({
                 <MultiLangPicker
                   selected={multiLangs}
                   onChange={setMultiLangs}
-                  disabled={dubStep === 'generating'}
+                  activeCode={dubLangCode}
+                  progressByCode={multiLangProgress}
+                  onSelect={(code) => {
+                    const language = multiLangs.find((item) => item.code === code);
+                    if (!language) return;
+                    setDubLang(language.lang);
+                    setDubLangCode(code);
+                    hydrateMissingTranslations(code);
+                  }}
+                  disabled={dubStep === 'generating' || isTranslating}
                 />
               )}
             </div>
@@ -799,7 +782,7 @@ export default function DubLeftColumn({
               loading={isTranslating}
               leading={!isTranslating && <Languages size={10} />}
             >
-              {isTranslating ? t('dub.translating') : t('dub.translate_all')}
+              {isTranslating ? t('dub.translating') : translateActionLabel}
             </Button>
           </div>
         </div>

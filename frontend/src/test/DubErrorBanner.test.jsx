@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { fireEvent, render, screen, act } from '@testing-library/react';
+import { fireEvent, render, screen, act, within } from '@testing-library/react';
 import i18n from '../i18n';
 
 import DubFooter from '../components/dub/DubFooter';
@@ -20,6 +20,16 @@ function makeProps(over = {}) {
     setExportTracks: vi.fn(),
     dubSegments: [],
     translateQuality: 'fast',
+    onExport: vi.fn(),
+    dubProgress: { current: 0, total: 0 },
+    onGenerateClick: vi.fn(),
+    isTranslating: false,
+    multiLangMode: false,
+    multiLangs: [],
+    handleDubGenerate: vi.fn(),
+    qcRunning: false,
+    handleDubQc: vi.fn(),
+    onStop: vi.fn(),
     ...over,
   };
 }
@@ -64,5 +74,58 @@ describe('DubFooter — dismissable / auto-clearing translation error banner', (
   it('no banner, no dismiss button when there is no error', () => {
     render(<DubFooter {...makeProps({ dubError: '' })} />);
     expect(screen.queryByRole('button', { name: t('dub.dismiss_error') })).not.toBeInTheDocument();
+  });
+
+  it('summarises finished tracks instead of rendering a checkbox wall', () => {
+    const onExport = vi.fn();
+    render(
+      <DubFooter
+        {...makeProps({
+          dubStep: 'done',
+          dubError: '',
+          dubTracks: ['es', 'fr', 'de'],
+          incrementalPlan: { stale: [], fresh: [{}, {}] },
+          onExport,
+        })}
+      />,
+    );
+
+    const row = screen.getByTestId('dub-workflow-actions');
+    expect(within(row).getByText(t('dub.tracks_ready', { count: 3 }))).toBeInTheDocument();
+    expect(screen.queryAllByRole('checkbox')).toHaveLength(0);
+    fireEvent.click(screen.getByRole('button', { name: t('dub.export_btn') }));
+    expect(onExport).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps generation, verification, and export together below the workspace', () => {
+    const onGenerateClick = vi.fn();
+    const handleDubQc = vi.fn();
+    const onExport = vi.fn();
+    render(
+      <DubFooter
+        {...makeProps({
+          dubStep: 'done',
+          dubError: '',
+          dubTracks: ['es'],
+          dubSegments: [{ id: '1' }],
+          incrementalPlan: { stale: [], fresh: Array.from({ length: 14 }) },
+          onGenerateClick,
+          handleDubQc,
+          onExport,
+        })}
+      />,
+    );
+
+    const row = screen.getByTestId('dub-workflow-actions');
+    expect(within(row).getByText(t('dub.tracks_ready', { count: 1 }))).toBeInTheDocument();
+    expect(within(row).getByText(t('dub.all_up_to_date', { count: 14 }))).toBeInTheDocument();
+    fireEvent.click(within(row).getByRole('button', { name: t('dub.generate_dub') }));
+    const verify = within(row).getByRole('button', { name: t('dub.qc_btn') });
+    expect(verify).toHaveTextContent(t('dub.verify'));
+    fireEvent.click(verify);
+    fireEvent.click(within(row).getByRole('button', { name: t('dub.export_btn') }));
+    expect(onGenerateClick).toHaveBeenCalledOnce();
+    expect(handleDubQc).toHaveBeenCalledOnce();
+    expect(onExport).toHaveBeenCalledOnce();
   });
 });

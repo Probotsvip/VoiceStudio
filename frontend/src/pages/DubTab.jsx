@@ -16,6 +16,25 @@ import DubRightColumn from '../components/dub/DubRightColumn';
 import DubFooter from '../components/dub/DubFooter';
 import { hasCompleteTranslation, multiLangTargets } from '../utils/multiLang';
 
+function languageVariantProgress(segments, code, visibleCode = '') {
+  let ready = 0;
+  let total = 0;
+  for (const segment of segments) {
+    const source = segment.text_original || segment.text || '';
+    if (!String(source).trim()) continue;
+    total += 1;
+    const translated = segment.translations?.[code];
+    const legacyVisibleTranslation =
+      code === visibleCode &&
+      segment.text_original &&
+      segment.text !== segment.text_original &&
+      String(segment.text || '').trim();
+    if ((typeof translated === 'string' && translated.trim()) || legacyVisibleTranslation)
+      ready += 1;
+  }
+  return { ready, total };
+}
+
 export default function DubTab(props) {
   const { t, i18n } = useTranslation();
   const {
@@ -176,6 +195,16 @@ export default function DubTab(props) {
   const setMultiLangMode = useAppStore((s) => s.setMultiLangMode);
   const multiLangs = useAppStore((s) => s.multiLangs);
   const setMultiLangs = useAppStore((s) => s.setMultiLangs);
+  const multiLangProgress = useMemo(
+    () =>
+      Object.fromEntries(
+        multiLangs.map(({ code }) => [
+          code,
+          languageVariantProgress(dubSegments, code, dubLangCode),
+        ]),
+      ),
+    [dubLangCode, dubSegments, multiLangs],
+  );
   // The primary target picker and the segment-language switch share the
   // legacy visible-text slot, but only the picker changes batch membership.
   const primaryTargetRef = useRef({ lang: dubLang, code: dubLangCode });
@@ -213,15 +242,8 @@ export default function DubTab(props) {
   // Landing "Advanced" disclosure (pre-upload options).
   const [landingAdvOpen, setLandingAdvOpen] = useState(false);
 
-  // Generate CTA — when multi-language mode has picks, dub each language
-  // sequentially; every run appends its track to dubbed_tracks, so the
-  // preview switcher pills fill up one by one.
-  //
-  // P1.1: each language is TRANSLATED first (`handleTranslateAll(code)`), then
-  // generated — the backend synthesizes segment text verbatim, so without the
-  // translate pass every "multi-language" track rendered the same words.
-  // A pick whose translate fails is skipped (never render a wrong-language
-  // track); the batch continues and the skips are reported at the end.
+  // Generate and translate batches run sequentially so local translation and
+  // TTS engines never compete for the same model/GPU state.
   const multiBatchRunningRef = useRef(false);
   const [multiBatchBusy, setMultiBatchBusy] = useState(false);
   const onGenerateClick = useCallback(async () => {
@@ -316,9 +338,23 @@ export default function DubTab(props) {
     multiBatchRunningRef.current = true;
     setMultiBatchBusy(true);
     const { lang: primaryLanguage, code: primaryCode } = primaryTargetRef.current;
+    const progressAtStart = Object.fromEntries(
+      batchTargets.map(({ code }) => [
+        code,
+        languageVariantProgress(dubSegments, code, dubLangCode),
+      ]),
+    );
+    const completeCount = Object.values(progressAtStart).filter(
+      ({ ready, total }) => total > 0 && ready === total,
+    ).length;
+    const resumeIncompleteOnly = completeCount > 0 && completeCount < batchTargets.length;
     let allOk = true;
     try {
       for (const target of batchTargets) {
+        const progress = progressAtStart[target.code];
+        if (resumeIncompleteOnly && progress.total > 0 && progress.ready === progress.total) {
+          continue;
+        }
         setDubLang(target.lang);
         switchDubLangCode(target.code);
         const ok = await handleTranslateAll(target.code);
@@ -331,7 +367,15 @@ export default function DubTab(props) {
       setMultiBatchBusy(false);
     }
     return allOk;
-  }, [multiLangMode, batchTargets, handleTranslateAll, setDubLang, switchDubLangCode]);
+  }, [
+    multiLangMode,
+    batchTargets,
+    dubSegments,
+    dubLangCode,
+    handleTranslateAll,
+    setDubLang,
+    switchDubLangCode,
+  ]);
 
   // Live ETA while generating — elapsed ticks each second; remaining is
   // extrapolated from the current/total rate so it's only meaningful once
@@ -445,7 +489,7 @@ export default function DubTab(props) {
   const showCheckpoint =
     reviewMode === 'on' && checkpointStage && !dismissedStages.has(checkpointStage);
   const onCheckpointContinue = () => {
-    if (checkpointStage === 'asr') handleTranslateAll?.();
+    if (checkpointStage === 'asr') onTranslateClick?.();
     else if (checkpointStage === 'translate') handleDubGenerate?.();
   };
   const onCheckpointDismiss = () => {
@@ -467,6 +511,7 @@ export default function DubTab(props) {
   }, [resetDub]);
   const pipelineBusy =
     isTranslating ||
+    multiBatchBusy ||
     ['uploading', 'installing-asr', 'transcribing', 'generating', 'stopping'].includes(dubStep);
   const pipelineSteps = pipelineBusy
     ? []
@@ -686,21 +731,10 @@ export default function DubTab(props) {
             saveProject={saveProject}
             resetDub={resetDubAndCredentials}
             dubStep={dubStep}
-            handleDubStop={handleDubStop}
-            dubProgress={dubProgress}
-            onGenerateClick={onGenerateClick}
-            isTranslating={isTranslating}
-            multiLangMode={multiLangMode}
-            multiLangs={batchTargets}
-            incrementalPlan={incrementalPlan}
-            handleDubGenerate={handleDubGenerate}
-            qcRunning={qcRunning}
-            handleDubQc={handleDubQc}
-            setExportOpen={setExportOpen}
             pipelineSteps={pipelineSteps}
             onPipelineStep={onPipelineStep}
           />
-          <div className="grid grid-cols-2 max-[1000px]:grid-cols-1 max-[1000px]:grid-rows-[auto_1fr] gap-[6px] flex-1 min-h-0 overflow-hidden">
+          <div className="grid grid-cols-[minmax(0,0.82fr)_minmax(0,1.18fr)] max-[1000px]:grid-cols-1 max-[1000px]:grid-rows-[auto_1fr] gap-[6px] flex-1 min-h-0 overflow-hidden">
             <DubLeftColumn
               hasDubbedTrack={hasDubbedTrack}
               t={t}
@@ -736,7 +770,7 @@ export default function DubTab(props) {
               dubInstruct={dubInstruct}
               setDubInstruct={setDubInstruct}
               handleTranslateAll={onTranslateClick}
-              isTranslating={isTranslating}
+              isTranslating={isTranslating || multiBatchBusy}
               hasAnyTranslation={hasAnyTranslation}
               handleCleanupSegments={handleCleanupSegments}
               setDubLang={setPrimaryDubLang}
@@ -755,6 +789,7 @@ export default function DubTab(props) {
               setMultiLangMode={setMultiLangMode}
               multiLangs={multiLangs}
               setMultiLangs={setMultiLangs}
+              multiLangProgress={multiLangProgress}
               editSegments={editSegments}
             />
             <DubRightColumn
@@ -825,10 +860,18 @@ export default function DubTab(props) {
             dubError={dubError}
             dubFailure={dubFailure}
             onDismissError={() => setDubError('')}
-            exportTracks={exportTracks}
-            setExportTracks={setExportTracks}
             dubSegments={dubSegments}
             translateQuality={translateQuality}
+            onExport={() => setExportOpen(true)}
+            dubProgress={dubProgress}
+            onGenerateClick={onGenerateClick}
+            isTranslating={isTranslating || multiBatchBusy}
+            multiLangMode={multiLangMode}
+            multiLangs={batchTargets}
+            handleDubGenerate={handleDubGenerate}
+            qcRunning={qcRunning}
+            handleDubQc={handleDubQc}
+            onStop={handleDubStop}
           />
         </div>
       )}
